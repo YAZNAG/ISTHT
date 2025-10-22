@@ -4,7 +4,7 @@
 
         <div class="space-y-6">
             <!-- En-tête -->
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pt-4 px-4">
                 <div>
                     <h1 class="text-2xl md:text-3xl font-bold text-gray-900">Fournisseurs</h1>
                     <p class="text-gray-600">Gestion des partenaires fournisseurs</p>
@@ -307,6 +307,14 @@
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                     <div class="flex space-x-2">
+                                        <Link
+                                            :href="route('fournisseurs.show', fournisseur.id)"
+                                            class="p-2 text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded-xl transition-all duration-200 group/tooltip relative"
+                                            title="Voir détails complets"
+                                        >
+                                            <EyeIcon class="h-5 w-5" />
+                                        </Link>
+                                        
                                         <button
                                             @click="editFournisseur(fournisseur)"
                                             class="text-blue-600 hover:text-blue-900 p-1 rounded-lg hover:bg-blue-50 transition-colors"
@@ -315,7 +323,7 @@
                                             <PencilIcon class="h-4 w-4" />
                                         </button>
                                         <button
-                                            @click="toggleStatut(fournisseur)"
+                                            @click="openToggleModal(fournisseur.id)"
                                             :class="[
                                                 'p-1 rounded-lg transition-colors',
                                                 fournisseur.est_actif 
@@ -431,6 +439,15 @@
                 </div>
             </div>
         </transition>
+
+        <ConfirmationModal
+            type="danger"
+            :show="showToggleModal"
+            title="Modifier le statut"
+            message="Êtes-vous sûr de vouloir modifier le statut ?"
+            :onConfirm="toggleStatut"
+            @close="showToggleModal = false"
+        />
     </AuthenticatedLayout>
 </template>
 
@@ -452,8 +469,10 @@ import {
     XCircleIcon,
     MagnifyingGlassIcon,
     ExclamationTriangleIcon,
-    CheckCircleIcon
+    CheckCircleIcon,
+    EyeIcon
 } from '@heroicons/vue/24/outline';
+import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 
 // Props
 const props = defineProps({
@@ -630,24 +649,17 @@ const submitFournisseurForm = () => {
     });
 };
 
-const toggleStatut = (fournisseur) => {
-    if (!confirm(`Êtes-vous sûr de vouloir ${fournisseur.est_actif ? 'désactiver' : 'activer'} ce fournisseur ?`)) {
-        return;
-    }
 
-    router.patch(route('fournisseurs.toggle-statut', fournisseur.id), {}, {
-        onSuccess: () => {
-            showToast(
-                fournisseur.est_actif 
-                    ? 'Fournisseur désactivé avec succès' 
-                    : 'Fournisseur activé avec succès', 
-                3000
-            );
-        },
-        onError: () => {
-            showToast('Erreur lors de la modification du statut', 3000);
-        }
-    });
+const showToggleModal = ref(false)
+const fourniseeurIdToToggle = ref(null)
+
+function openToggleModal(id) {
+  showToggleModal.value = true
+  fourniseeurIdToToggle.value = id
+}
+
+const toggleStatut = () => {
+    router.patch(route('fournisseurs.toggle-statut', fourniseeurIdToToggle.value));
 };
 
 const confirmDelete = (fournisseur) => {

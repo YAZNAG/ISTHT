@@ -224,7 +224,7 @@ class BonReception extends Model
                     'fournisseur_id' => $this->fournisseur_id,
                     'date_entree' => $this->date_reception,
                     'statut' => 'attente_validation',
-                    'notes' => $this->notes . "\n\nCréé automatiquement à partir du bon de réception " . $this->numero_affichage,
+                    'notes' => $this->notes . "Créé automatiquement à partir du bon de réception " . $this->numero_affichage,
                     'created_by' => $this->created_by,
                 ]);
 
@@ -251,31 +251,32 @@ class BonReception extends Model
         }
     }
 
-    protected static function boot()
+    // protected static function boot()
+    // {
+    //     parent::boot();
+
+    //     // Créer automatiquement une entrée de stock après la création d'un bon de réception
+    //     static::created(function ($bonReception) {
+    //         if ($bonReception->statut === BonReception::STATUT_VALIDE) {
+    //             $bonReception->creerEntreeStockAutomatique();
+    //         }
+    //     });
+
+    //     // Mettre à jour l'entrée de stock si le bon de réception est modifié
+    //     static::updated(function ($bonReception) {
+    //         if ($bonReception->isDirty('statut') && $bonReception->statut === BonReception::STATUT_VALIDE) {
+    //             $bonReception->creerEntreeStockAutomatique();
+    //         }
+    //     });
+    // }
+
+
+
+        public static function genererNumero() // Retourne un int au lieu de string
     {
-        parent::boot();
-
-        // Créer automatiquement une entrée de stock après la création d'un bon de réception
-        static::created(function ($bonReception) {
-            if ($bonReception->statut === BonReception::STATUT_VALIDE) {
-                $bonReception->creerEntreeStockAutomatique();
-            }
-        });
-
-        // Mettre à jour l'entrée de stock si le bon de réception est modifié
-        static::updated(function ($bonReception) {
-            if ($bonReception->isDirty('statut') && $bonReception->statut === BonReception::STATUT_VALIDE) {
-                $bonReception->creerEntreeStockAutomatique();
-            }
-        });
-    }
-
-
-
-        public static function genererNumero(): int // Retourne un int au lieu de string
-    {
-        $lastNumber = (int) self::withTrashed()->max('numero');
-        return $lastNumber + 1;
+        $lastNumber = (int) self::withTrashed()->max('id') ?? 0;
+        $numero = 'BR-' . str_pad($lastNumber + 1, 4, '0', STR_PAD_LEFT);
+        return $numero;
     }
 
     // Accessor pour le numéro d'affichage - CORRIGÉ

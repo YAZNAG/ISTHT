@@ -3,15 +3,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\EntreeExport;
+use App\Exports\FournisseursExport;
+use App\Http\Resources\ExportEntreeStockRecource;
 use App\Models\EntreeStock;
 use App\Models\LigneEntreeStock;
 use App\Models\Fournisseur;
 use App\Models\Article;
 use App\Models\BonReception;
+use App\Models\MouvementStock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
-use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Carbon;
+use Inertia\Inertia;
+use Maatwebsite\Excel\Facades\Excel;
+use Spatie\LaravelPdf\Facades\Pdf;
 
 class EntreeStockController extends Controller
 {
@@ -290,24 +297,20 @@ public function index(Request $request)
      */
     public function downloadPdf(EntreeStock $entreeStock)
     {
-        try {
-            $entreeStock->load([
+        
+        $entreeStock->load([
                 'fournisseur',
+                'bonReception',
                 'lignesEntree.article',
                 'createdBy'
             ]);
 
-            $pdf = Pdf::loadView('pdf.entree-stock', [
-                'entreeStock' => $entreeStock
-            ]);
+        $fileName = "entree-stock-{$entreeStock->numero}.pdf";
 
-            return $pdf->download("entree-stock-{$entreeStock->numero_affichage}.pdf");
-
-        } catch (\Exception $e) {
-            return redirect()->back()->withErrors([
-                'error' => 'Erreur lors de la génération du PDF: ' . $e->getMessage()
-            ]);
-        }
+        // return view('pdf.fiche-entree');
+        return Pdf::view('pdf.bon-entree', [
+            'entree' => $entreeStock
+        ])->download($fileName);
     }
 
     /**
@@ -320,17 +323,50 @@ public function index(Request $request)
 public function valider(EntreeStock $entreeStock)
 {
     try {
-        if (!$entreeStock->peut_etre_valide) {
-            return redirect()->back()->withErrors([
+        DB::transaction(function () use ($entreeStock) {
+            
+            if (!$entreeStock->peut_etre_valide) {
+                return redirect()->back()->withErrors([
                 'error' => 'Cette entrée de stock ne peut pas être validée.'
-            ]);
-        }
+                ]);
+            }
 
-        $entreeStock->valider();
+        
+            $entreeStock->update(['statut' => EntreeStock::STATUT_VALIDE]);
+            
+            $lignesEntree = $entreeStock->lignesEntree()->with('article')->get();
+            // Mettre à jour les stocks des articles
+            foreach ($lignesEntree as $ligne) {
 
+                if ($ligne->article) {
+                    
+                    $ligne->article->increment('quantite_stock', $ligne->quantite);
+                    
+                    $nouvelleQuantiteActuelle = $ligne->article->quantite_stock;
+                    
+                    MouvementStock::create([
+                        'type' => MouvementStock::TYPE_ENTREE,
+                        'article_id' => $ligne->article_id,
+                        'created_by' => auth()->id() ?? 1,
+                        'date_mouvement' => now(),
+                        'prix_unitaire' => $ligne->prix_unitaire,
+                        'taux_tva' => $ligne->taux_tva,
+                        'type_mouvement' => MouvementStock::TYPE_ENTREE,
+                        'quantite_entree' => $ligne->quantite,
+                        'quantite_actuelle' => $nouvelleQuantiteActuelle,
+                        'motif' => 'Entrée de stock validée',
+                        'sourceable_id' => $entreeStock->id,
+                        'sourceable_type' => EntreeStock::class
+                    ]);
+                }
+            }
+        });
+        
+        DB::commit();
         return redirect()->back()->with('success', 'Entrée de stock validée avec succès. Les stocks ont été mis à jour.');
 
     } catch (\Exception $e) {
+        DB::rollBack();
         return redirect()->back()->withErrors([
             'error' => 'Erreur lors de la validation: ' . $e->getMessage()
         ]);
@@ -359,4 +395,72 @@ public function annuler(EntreeStock $entreeStock)
         ]);
     }
 }
+
+    function createExport() 
+    {
+        
+        return Inertia::modal('Stock/EntreeStocks/CreateExportModal')->baseRoute('entree-stocks.index');
+    }
+
+
+    ############# Expor Fiche entree stock Excel ##################
+    // public function export(Request $request) 
+    // {
+    //     $request->validate([
+    //         'start_date' => 'required|date',
+    //         'end_date' => 'nullable|date',
+    //     ]);
+
+    //     $startDate = Carbon::parse($request->start_date)->startOfDay();
+
+    //     $query = MouvementStock::entrees()->load([
+    //         'article'
+    //     ]);
+
+    //     if ($request->end_date) {
+    //         $endDate = Carbon::parse($request->end_date)->endOfDay();
+    //         $data = $query->whereBetween('created_at', [$startDate, $endDate])->get();
+    //     } else {
+    //         // get data for entire month of start_date
+    //         $data = $query->whereYear('created_at', $startDate->year)
+    //                     ->whereMonth('created_at', $startDate->month)
+    //                     ->get();
+    //     }
+
+    //     $data = ExportEntreeStockRecource::collection($data);
+
+    //     return Excel::download(new EntreeExport($data), 'entree_stock.xlsx');
+    // }
+
+
+    public function export(Request $request) 
+    {
+        $request->validate([
+            'start_date' => 'required|date',
+            'end_date' => 'nullable|date',
+        ]);
+
+        $startDate = Carbon::parse($request->start_date)->startOfDay();
+
+        $query = MouvementStock::entrees()->with([
+            'article',
+            'sourceable.bonReception',
+        ]);
+
+        $endDate = $request->end_date ? Carbon::parse($request->end_date)->endOfDay() : null;
+        if ($request->end_date) {
+            $data = $query->whereBetween('created_at', [$startDate, $endDate])->get();
+        } else {
+            // get data for entire month of start_date
+            $data = $query->whereYear('created_at', $startDate->year)
+                        ->whereMonth('created_at', $startDate->month)
+                        ->get();
+        }
+
+        $articles = ExportEntreeStockRecource::collection($data)->toArray($request);
+
+        return Pdf::view('pdf.fiche-entree', 
+                    compact('articles', 'startDate', 'endDate')
+                )->download('fiche-entree.pdf');
+    }
 }

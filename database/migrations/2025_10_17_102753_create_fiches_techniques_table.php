@@ -11,8 +11,15 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('bon_reception_articles', function (Blueprint $table) {
+        Schema::create('fiches_techniques', function (Blueprint $table) {
             $table->id();
+            $table->string('type');
+            $table->string('nom');
+            $table->string('plat');
+            $table->string('responsable');
+            $table->integer('effectif');
+            $table->foreignId('created_by')->constrained('users', 'id');
+            $table->softDeletes();
             $table->timestamps();
         });
     }
@@ -22,6 +29,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('bon_reception_articles');
+        Schema::dropIfExists('fiches_techniques');
     }
 };

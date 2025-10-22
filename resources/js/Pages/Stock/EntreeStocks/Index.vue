@@ -11,20 +11,21 @@
                         <p class="text-blue-100 text-lg opacity-90">Gestion complète des entrées en stock et validation</p>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-                        <Link
+                        <!-- <Link
                             :href="route('entree-stocks.create')"
                             class="bg-white text-blue-600 px-6 py-3 rounded-xl hover:bg-blue-50 flex items-center justify-center gap-3 transition-all duration-200 font-semibold shadow-lg hover:shadow-xl"
                         >
                             <PlusIcon class="h-5 w-5" />
                             Nouvelle Entrée
-                        </Link>
-                        <button
-                            @click="exportData"
+                        </Link> -->
+                        <ModalLink
+                            as="button"
+                            :href="route('entree-stocks.export.create')"
                             class="bg-blue-500 text-white px-6 py-3 rounded-xl hover:bg-blue-400 flex items-center justify-center gap-3 transition-all duration-200 font-semibold border border-blue-400"
                         >
                             <DocumentArrowDownIcon class="h-5 w-5" />
                             Exporter
-                        </button>
+                        </ModalLink>
                     </div>
                 </div>
             </div>
@@ -41,10 +42,10 @@
                             <DocumentTextIcon class="h-8 w-8 text-blue-600" />
                         </div>
                     </div>
-                    <div class="mt-4 flex items-center text-sm text-green-600">
+                    <!-- <div class="mt-4 flex items-center text-sm text-green-600">
                         <ArrowTrendingUpIcon class="h-4 w-4 mr-1" />
                         <span>+12% ce mois</span>
-                    </div>
+                    </div> -->
                 </div>
 
                 <div class="bg-white rounded-2xl p-6 shadow-lg border border-gray-100 hover:shadow-xl transition-all duration-300">
@@ -249,7 +250,7 @@
                                         </div>
                                         <div>
                                             <div class="font-semibold text-gray-900 group-hover:text-blue-700 transition-colors">
-                                                {{ entree.numero_affichage }}
+                                                {{ entree.numero }}
                                             </div>
                                             <div v-if="entree.bon_reception" class="text-sm text-blue-600 flex items-center gap-1">
                                                 <DocumentIcon class="h-3 w-3" />
@@ -338,9 +339,24 @@
                                         </button>
 
                                         <!-- Valider -->
+                                        <!-- <Link
+                                            v-if="entree.statut === 'attente_validation'"
+                                            :href="route('entree-stocks.valider', entree.id)"
+                                            class="p-2 text-green-600 hover:text-green-800 hover:bg-green-100 rounded-xl transition-all duration-200 group/tooltip relative"
+                                            as="button"
+                                            method="post"
+                                            title="Valider l'entrée"
+                                        >
+                                            <CheckIcon class="h-5 w-5" />
+                                            <div class="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white text-xs rounded py-1 px-2 opacity-0 group-hover/tooltip:opacity-100 transition-opacity duration-200 whitespace-nowrap">
+                                                Valider
+                                            </div>
+                                        </Link> -->
+
+                                         <!-- Annuler -->
                                         <button
                                             v-if="entree.statut === 'attente_validation'"
-                                            @click="openValidationModal(entree)"
+                                            @click="openConfirmationModal(entree.id)"
                                             class="p-2 text-green-600 hover:text-green-800 hover:bg-green-100 rounded-xl transition-all duration-200 group/tooltip relative"
                                             title="Valider l'entrée"
                                         >
@@ -353,7 +369,7 @@
                                         <!-- Annuler -->
                                         <button
                                             v-if="entree.statut === 'attente_validation'"
-                                            @click="openAnnulationModal(entree)"
+                                            @click="openAnnulationModal(entree.id)"
                                             class="p-2 text-red-600 hover:text-red-800 hover:bg-red-100 rounded-xl transition-all duration-200 group/tooltip relative"
                                             title="Annuler l'entrée"
                                         >
@@ -364,8 +380,9 @@
                                         </button>
 
                                         <!-- PDF -->
-                                        <Link
+                                        <a
                                             :href="route('entree-stocks.download-pdf', entree.id)"
+                                            target="_blank"
                                             class="p-2 text-purple-600 hover:text-purple-800 hover:bg-purple-100 rounded-xl transition-all duration-200 group/tooltip relative"
                                             title="Télécharger PDF"
                                         >
@@ -373,10 +390,10 @@
                                             <div class="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white text-xs rounded py-1 px-2 opacity-0 group-hover/tooltip:opacity-100 transition-opacity duration-200 whitespace-nowrap">
                                                 Télécharger PDF
                                             </div>
-                                        </Link>
+                                        </a>
 
                                         <!-- Menu contextuel -->
-                                        <div class="relative">
+                                        <!-- <div class="relative">
                                             <button
                                                 @click="toggleContextMenu(entree.id)"
                                                 class="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-xl transition-all duration-200"
@@ -410,7 +427,7 @@
                                                     Dupliquer
                                                 </button>
                                             </div>
-                                        </div>
+                                        </div> -->
                                     </div>
                                 </td>
                             </tr>
@@ -428,13 +445,13 @@
                                'Aucun résultat ne correspond à vos critères de recherche.' : 
                                'Commencez par créer votre première entrée de stock pour gérer vos approvisionnements.' }}
                         </p>
-                        <Link
+                        <!-- <Link
                             :href="route('entree-stocks.create')"
                             class="inline-flex items-center gap-2 bg-blue-600 text-white px-6 py-3 rounded-xl hover:bg-blue-700 transition-colors"
                         >
                             <PlusIcon class="h-5 w-5" />
                             Créer une entrée
-                        </Link>
+                        </Link> -->
                     </div>
                 </div>
 
@@ -472,17 +489,102 @@
         </div>
 
         <!-- Modals (garder les mêmes modaux que précédemment) -->
-        <Modal :show="showDetailModal" @close="closeDetailModal" max-width="6xl">
-            <!-- Contenu du modal de détail -->
-        </Modal>
+       <div v-if="showDetailModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+            <div class="relative top-20 mx-auto p-5 border w-full max-w-6xl shadow-lg rounded-md bg-white">
+                <!-- En-tête du modal -->
+                <div class="flex items-center justify-between pb-4 border-b">
+                    <h3 class="text-xl font-semibold text-gray-900">
+                        Détails de l’entrée de stock
+                    </h3>
+                    <button 
+                        @click="closeDetailModal"
+                        class="text-gray-400 hover:text-gray-600 transition-colors"
+                    >
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <!-- Header -->
 
-        <Modal :show="showValidationModal" @close="closeValidationModal">
-            <!-- Contenu du modal de validation -->
-        </Modal>
+                <!-- Stock Info -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-4">
+                    <div class="bg-white rounded-xl shadow p-4">
+                        <h2 class="font-semibold text-gray-800 mb-2">Informations générales</h2>
+                        <p><strong>Numéro :</strong> {{ selectedEntree.numero }}</p>
+                        <p><strong>Date d’entrée :</strong> {{ formatDate(selectedEntree.date_entree) }}</p>
+                        <p><strong>Référence bon de réception :</strong> {{ selectedEntree.bon_reception.numero }}</p>
+                    </div>
 
-        <Modal :show="showAnnulationModal" @close="closeAnnulationModal">
-            <!-- Contenu du modal d'annulation -->
-        </Modal>
+                    <div class="bg-white rounded-xl shadow p-4">
+                        <h2 class="font-semibold text-gray-800 mb-2">Fournisseur</h2>
+                        <p><strong>Nom :</strong> {{ selectedEntree.fournisseur.nom }}</p>
+                        <p><strong>Téléphone :</strong> {{ selectedEntree.fournisseur.telephone }}</p>
+                        <p><strong>Email :</strong> {{ selectedEntree.fournisseur.email }}</p>
+                        <p><strong>Adresse :</strong> {{ selectedEntree.fournisseur.adresse }}</p>
+                    </div>
+                </div>
+
+                <!-- Articles Table -->
+                <div class="bg-white rounded-xl shadow overflow-hidden">
+                <table class="min-w-full border-collapse">
+                    <thead class="bg-gray-100 border-b">
+                    <tr class="text-gray-700 text-sm">
+                        <th class="py-3 px-4 text-left">Code Article</th>
+                        <th class="py-3 px-4 text-left">Désignation</th>
+                        <th class="py-3 px-4 text-center">Quantité</th>
+                        <th class="py-3 px-4 text-right">Prix unitaire (DH)</th>
+                        <th class="py-3 px-4 text-right">Montant HT</th>
+                        <th class="py-3 px-4 text-right">TVA (%)</th>
+                        <th class="py-3 px-4 text-right">Montant TTC</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+                    <tr class="text-sm border-b hover:bg-gray-50" v-for="ligne in selectedEntree.lignes_entree" :key="ligne.id">
+                        <td class="py-3 px-4">{{ ligne.article.reference }}</td>
+                        <td class="py-3 px-4">{{ ligne.article.designation }}</td>
+                        <td class="py-3 px-4 text-center">{{ ligne.quantite }}</td>
+                        <td class="py-3 px-4 text-right">{{ formatCurrency(ligne.prix_unitaire) }}</td>
+                        <td class="py-3 px-4 text-right">{{  formatCurrency(ligne.prix_total)  }}</td>
+                        <td class="py-3 px-4 text-right">{{ ligne.taux_tva ?? 0 }}%</td>
+                        <td class="py-3 px-4 text-right">{{formatCurrency(ligne.total_ttc) }}</td>
+                    </tr>
+                    </tbody>
+
+                    <tfoot class="bg-gray-100 font-semibold text-gray-800">
+                    <tr>
+                        <td></td>
+                        <td colspan="2" class="py-3 px-4 text-right">Total</td>
+                        <td></td>
+                        <td class="py-3 px-4 text-right">{{formatCurrency(calculateTotalMontant(selectedEntree))}}</td>
+                        <td></td>
+                        <td class="py-3 px-4 text-right">{{formatCurrency(calculateTotalMontantTtc(selectedEntree))}}</td>
+                    </tr>
+                    </tfoot>
+                </table>
+                </div>
+            </div>
+        </div>
+
+        <ConfirmationModal
+            type="danger"
+            :show="showAnnulationModal"
+            title="Annuler L'entrée"
+            message="Êtes-vous sûr de vouloir annuler cette entrée ?"
+            :onConfirm="annuler"
+            @close="showAnnulationModal = false"
+        />
+
+        <ConfirmationModal
+            type="info"
+            :show="showConfirmModal"
+            title="Confirmer L'entrée"
+            message="Êtes-vous sûr de vouloir confirmer cette entrée ?"
+            :onConfirm="confirm"
+            @close="showConfirmModal = false"
+        />
+
     </AuthenticatedLayout>
 </template>
 
@@ -516,6 +618,8 @@ import {
     ArrowTrendingUpIcon,
     CheckCircleIcon
 } from '@heroicons/vue/24/outline';
+import Dump from '@/Components/Dump.vue';
+import ConfirmationModal from '@/Components/ConfirmationModal.vue';
 
 // Props
 const props = defineProps({
@@ -533,6 +637,42 @@ const props = defineProps({
     },
 });
 
+const showAnnulationModal = ref(false)
+const entreeIdToAnnule = ref(null)
+
+function openAnnulationModal(id) {
+  showAnnulationModal.value = true
+  entreeIdToAnnule.value = id
+}
+
+
+function annuler() {
+  const entreeId = entreeIdToAnnule.value;
+  
+  router.post(route('entree-stocks.annuler', entreeId));
+}
+
+const showConfirmModal = ref(false)
+const entreeIdToConfirm = ref(null)
+
+
+function openConfirmationModal(id) {
+  showConfirmModal.value = true
+  entreeIdToConfirm.value = id
+}
+
+
+function confirm() {
+  const entreeId = entreeIdToConfirm.value;
+  
+  router.post(route('entree-stocks.valider', entreeId));
+}
+
+const calculateTotalMontantTtc = (entree) => {
+    if (!entree.lignes_entree) return 0;
+    return entree.lignes_entree.reduce((total, ligne) => total + parseFloat(ligne.total_ttc), 0);
+};
+
 // États
 const filters = ref({
     statut: props.filters?.statut || '',
@@ -545,7 +685,6 @@ const itemsPerPage = ref(10);
 const contextMenuId = ref(null);
 const showDetailModal = ref(false);
 const showValidationModal = ref(false);
-const showAnnulationModal = ref(false);
 const selectedEntree = ref(null);
 
 // Computed
@@ -690,11 +829,6 @@ const closeValidationModal = () => {
     showValidationModal.value = false;
 };
 
-const openAnnulationModal = (entree) => {
-    selectedEntree.value = entree;
-    showAnnulationModal.value = true;
-    contextMenuId.value = null;
-};
 
 const closeAnnulationModal = () => {
     showAnnulationModal.value = false;

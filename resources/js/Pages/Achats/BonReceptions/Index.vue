@@ -18,13 +18,13 @@
                             <PlusIcon class="h-5 w-5" />
                             Nouvelle Réception
                         </button>
-                        <button
+                        <!-- <button
                             @click="exportData"
                             class="bg-blue-500 text-white px-6 py-3 rounded-xl hover:bg-blue-400 flex items-center justify-center gap-3 transition-all duration-200 font-semibold border border-blue-400"
                         >
                             <DocumentArrowDownIcon class="h-5 w-5" />
                             Exporter
-                        </button>
+                        </button> -->
                     </div>
                 </div>
             </div>
@@ -1161,7 +1161,9 @@ const showNotification = (message, type = 'success') => {
 // Computed pour vérifier si la réception est complète
 const isReceptionComplete = computed(() => {
     if (!selectedCommande.value) return false;
-    
+
+    return calculateNewProgression() === 100;
+
     // Vérifier si tous les articles sont complètement reçus
     return selectedCommande.value.articles.every(article => {
         const ligneReception = form.value.lignes_reception.find(
@@ -1326,7 +1328,7 @@ const isFormValid = computed(() => {
 const formatPrice = (price) => {
     return new Intl.NumberFormat('fr-FR', {
         style: 'currency',
-        currency: 'EUR'
+        currency: 'MAD'
     }).format(price);
 };
 

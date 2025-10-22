@@ -7,34 +7,46 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MouvementStock extends Model
 {
+
+    protected $appends = ['quantite'];
+
+    
     protected $fillable = [
+        'type',
         'article_id',
-        'type_mouvement',
-        'quantite',
-        'prix_unitaire',
-        'reference',
+        'created_by',
         'date_mouvement',
+        'prix_unitaire',
+        'taux_tva',
+        'type_mouvement',
+        'quantite_entree',
+        'quantite_sortie',
+        'quantite_actuelle',
+        'referenceable',
         'motif',
-        'stock_avant',
-        'stock_apres',
-        'source_type',
-        'source_id',
-        'created_by'
+        'sourceable_id',
+        'sourceable_type',
     ];
 
     protected $casts = [
         'quantite' => 'decimal:2',
         'prix_unitaire' => 'decimal:2',
-        'stock_avant' => 'decimal:2',
+        'taux_tva' => 'decimal:2',
         'stock_apres' => 'decimal:2',
+        'quantite_entree' => 'decimal:2',
+        'quantite_sortie' => 'decimal:2',
+        'quantite_actuelle' => 'decimal:2',
         'date_mouvement' => 'datetime',
     ];
 
     // Types de mouvement
     const TYPE_ENTREE = 'entree';
     const TYPE_SORTIE = 'sortie';
+    const M_TYPE_RECEPTION = 'reception';
     const TYPE_INVENTAIRE = 'inventaire';
     const TYPE_CORRECTION = 'correction';
+
+    const M_TYPE_INRENAL = 'internal_use';
 
     public function article(): BelongsTo
     {
@@ -46,7 +58,7 @@ class MouvementStock extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function source()
+    public function sourceable()
     {
         return $this->morphTo();
     }
@@ -96,4 +108,31 @@ class MouvementStock extends Model
     {
         return $query->whereBetween('date_mouvement', [$dateDebut, $dateFin]);
     }
+
+    public function getQuantiteAttribute()
+    {
+        $quantity = $this->type == self::TYPE_ENTREE ? $this->quantite_entree : $this->quantite_sortie;
+        return $quantity;
+    }
+
+    public function getTotalTtcAttribute()
+    {
+        return $this->quantite * $this->prix_unitaire * (1 + ($this->taux_tva / 100));
+    }
+
+    public function getTotalHtAttribute()
+    {
+        return $this->quantite * $this->prix_unitaire;
+    }
+
+    public function getMontantHtAttribute()
+    {
+        return $this->quantite * $this->prix_unitaire;
+    }
+
+    public function getMontantTvaAttribute()
+    {
+        return $this->quantite * $this->prix_unitaire * ($this->taux_tva / 100);
+    }
+
 }

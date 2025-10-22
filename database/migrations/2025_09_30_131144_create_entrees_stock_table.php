@@ -11,8 +11,16 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('entrees_stock', function (Blueprint $table) {
+        Schema::create('entree_stocks', function (Blueprint $table) {
             $table->id();
+            $table->string('numero')->unique();
+            $table->date('date_entree');
+            $table->text('notes')->nullable();
+            $table->string('statut')->nullable();
+            $table->foreignId('bon_reception_id')->constrained('bon_receptions');
+            $table->foreignId('fournisseur_id')->constrained('fournisseurs');
+            $table->foreignId('created_by')->constrained('users', 'id');
+            $table->softDeletes();
             $table->timestamps();
         });
     }
@@ -22,6 +30,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('entrees_stock');
+        Schema::dropIfExists('entree_stocks');
     }
 };

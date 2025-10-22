@@ -5,18 +5,32 @@
 
         <div class="space-y-6">
             <!-- En-tête -->
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between pt-4 px-4">
                 <div>
                     <h1 class="text-2xl md:text-3xl font-bold text-gray-900">Bons de Commande</h1>
                     <p class="text-gray-600">Gestion des commandes fournisseurs</p>
                 </div>
-                <button
-                    @click="openBonCommandeForm()"
-                    class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2"
-                >
-                    <PlusIcon class="h-5 w-5" />
-                    Nouveau bon de commande
-                </button>
+                <div class="flex items-center gap-4">
+
+                    <ModalLink
+                        as="button"
+                        href="#export-modal"
+                        class="bg-green-500 text-white px-6 py-3 rounded-lg hover:bg-green-400 flex items-center justify-center gap-2 "
+                    >
+                        <DocumentArrowDownIcon class="h-5 w-5" />
+                        Exporter
+                    </ModalLink>
+                    <CreateExportModal name="export-modal" />
+
+                    <button
+                        @click="openBonCommandeForm()"
+                        class="bg-blue-600 text-white  px-6 py-3 rounded-lg hover:bg-blue-700 flex items-center gap-2"
+                    >
+                        <PlusIcon class="h-5 w-5" />
+                        Nouveau bon de commande
+                    </button>
+                    
+                </div>
             </div>
 
             <!-- Stats -->
@@ -162,14 +176,15 @@
             <ArrowPathIcon class="h-4 w-4" />
         </button>
         <!-- Bouton PDF - N'apparaît que pour les statuts différents de "cree" et "annule" -->
-        <button
+        <a
             v-if="bonCommande.statut !== 'cree' && bonCommande.statut !== 'annule'"
-            @click="downloadPdf(bonCommande)"
+            :href="route('bon-commandes.pdf', bonCommande.id)"
+            target="_blank"
             class="text-purple-600 hover:text-purple-900 p-1"
             title="Télécharger PDF"
         >
             <DocumentTextIcon class="h-4 w-4" />
-        </button>
+        </a>
     </div>
 </td>
                             </tr>
@@ -249,6 +264,7 @@
                                 <input v-model="bonCommandeForm.reference" type="text" required
                                     class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"
                                     placeholder="BC-2024-001">
+                                <InputError :message="bonCommandeForm.errors.reference" />
                             </div>
                             
                             <div>
@@ -256,6 +272,7 @@
                                 <input v-model="bonCommandeForm.objet" type="text" required
                                     class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"
                                     placeholder="Objet de la commande">
+                                <InputError :message="bonCommandeForm.errors.objet" />
                             </div>
                             
                             <div>
@@ -263,6 +280,7 @@
                                 <textarea v-model="bonCommandeForm.description" rows="3"
                                     class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2"
                                     placeholder="Description détaillée de la commande..."></textarea>
+                                <InputError :message="bonCommandeForm.errors.description" />
                             </div>
 
                             <!-- Dans le template, modifiez le gestionnaire de fichiers -->
@@ -307,6 +325,7 @@
                                         {{ catPrinc.nom }}
                                     </option>
                                 </select>
+                                <InputError :message="bonCommandeForm.errors.categorie_principale_id" />
                             </div>
 
                             <div>
@@ -318,12 +337,14 @@
                                         {{ nature.nom }}
                                     </option>
                                 </select>
+                                <InputError :message="bonCommandeForm.errors.nature_prestation_id" />
                             </div>
 
                             <div>
                                 <label class="block text-sm font-medium text-gray-700">Date mise en ligne *</label>
                                 <input v-model="bonCommandeForm.date_mise_ligne" type="date" required
                                     class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2">
+                                <InputError :message="bonCommandeForm.errors.date_mise_ligne" />
                             </div>
 
                             <div>
@@ -331,6 +352,7 @@
                                 <input v-model="bonCommandeForm.date_limite_reception" type="date" required
                                     :min="bonCommandeForm.date_mise_ligne"
                                     class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2">
+                                <InputError :message="bonCommandeForm.errors.date_limite_reception" />
                             </div>
                         </div>
                     </div>
@@ -692,9 +714,14 @@ import {
     ExclamationTriangleIcon,
     ClockIcon,
     CheckCircleIcon,
-    BanknotesIcon
+    BanknotesIcon,
+    DocumentArrowDownIcon
 }
 from '@heroicons/vue/24/outline';
+import { ModalLink } from '@inertiaui/modal-vue';
+
+import InputError from '@/Components/InputError.vue';
+import CreateExportModal from './CreateExportModal.vue';
 
 // Props avec valeurs par défaut pour éviter les erreurs
 const props = defineProps({

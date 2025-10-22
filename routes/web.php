@@ -9,9 +9,14 @@ use App\Http\Controllers\ArticleController;
 use App\Http\Controllers\BonCommandeController;
 use App\Http\Controllers\FournisseurController;
 use App\Http\Controllers\BonReceptionController;
+use App\Http\Controllers\CardexController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DemandeController;
 use App\Http\Controllers\EntreeStockController;
+use App\Http\Controllers\FicheTechniqueController;
 use App\Http\Controllers\SortieStockController;
 use App\Http\Controllers\MouvementStockController;
+use App\Http\Controllers\UserManagementController;
 
 Route::get('/', function () {
     if (auth()->check()) {
@@ -20,9 +25,7 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -120,7 +123,6 @@ Route::get('bon-receptions/commande-details/{id}', [BonReceptionController::clas
         Route::put('fournisseurs/{fournisseur}', [FournisseurController::class, 'update'])->name('fournisseurs.update');
         Route::delete('fournisseurs/{fournisseur}', [FournisseurController::class, 'destroy'])->name('fournisseurs.destroy');
         Route::patch('fournisseurs/{fournisseur}/toggle-statut', [FournisseurController::class, 'toggleStatut'])->name('fournisseurs.toggle-statut');
-        Route::get('fournisseurs/export', [FournisseurController::class, 'export'])->name('fournisseurs.export');
         Route::get('fournisseurs/stats', [FournisseurController::class, 'stats'])->name('fournisseurs.stats');
     });
 
@@ -128,8 +130,8 @@ Route::get('bon-receptions/commande-details/{id}', [BonReceptionController::clas
     Route::prefix('stock')->group(function () {
         // Routes des Entrées en Stock
         Route::get('/entrees', [EntreeStockController::class, 'index'])->name('entree-stocks.index');
-        Route::get('/entrees/create', [EntreeStockController::class, 'create'])->name('entree-stocks.create');
-        Route::post('/entrees', [EntreeStockController::class, 'store'])->name('entree-stocks.store');
+        // Route::get('/entrees/create', [EntreeStockController::class, 'create'])->name('entree-stocks.create');
+        // Route::post('/entrees', [EntreeStockController::class, 'store'])->name('entree-stocks.store');
         Route::get('/entrees/{entreeStock}', [EntreeStockController::class, 'show'])->name('entree-stocks.show');
         Route::get('/entrees/{entreeStock}/edit', [EntreeStockController::class, 'edit'])->name('entree-stocks.edit');
         Route::put('/entrees/{entreeStock}', [EntreeStockController::class, 'update'])->name('entree-stocks.update');
@@ -156,6 +158,60 @@ Route::post('/entrees/{entreeStock}/annuler', [EntreeStockController::class, 'an
         Route::get('/mouvements/stats', [MouvementStockController::class, 'stats'])->name('mouvement-stocks.stats');
         Route::get('/mouvements/article/{article}', [MouvementStockController::class, 'byArticle'])->name('mouvement-stocks.by-article');
     });
+
+
+
+    Route::get('/users', [UserManagementController::class, 'index'])->name('users.index');
+    Route::get('/users/create', [UserManagementController::class, 'create'])->name('users.create');
+    Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
+    Route::get('/users/{user}', [UserManagementController::class, 'show'])->name('users.show');
+    Route::get('/users/{user}/edit', [UserManagementController::class, 'edit'])->name('users.edit');
+    Route::put('/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
+    Route::patch('/users/{user}/toggle-status', [UserManagementController::class, 'toggleStatus'])->name('users.toggle-status');
+
+
+    Route::get('/demandes', [DemandeController::class, 'index'])->name('demandes.index');
+    Route::get('/mes-demandes', [DemandeController::class, 'mesDemandes'])->name('demandes.mes-demandes');
+    Route::get('/demandes/create', [DemandeController::class, 'create'])->name('demandes.create');
+    Route::post('/demandes', [DemandeController::class, 'store'])->name('demandes.store');
+    Route::get('/demandes/{demande}', [DemandeController::class, 'show'])->name('demandes.show');
+    Route::get('/demandes/{demande}/edit', [DemandeController::class, 'edit'])->name('demandes.edit');
+    Route::put('/demandes/{demande}', [DemandeController::class, 'update'])->name('demandes.update');
+    Route::delete('/demandes/{demande}', [DemandeController::class, 'destroy'])->name('demandes.destroy');
+    
+    Route::delete('/demandes/{demande}/annuler', [DemandeController::class, 'cancel'])->name('demandes.cancel');
+    Route::get('/demandes/{demande}/approve', [DemandeController::class, 'showApprove'])->name('demandes.show.approve');
+    Route::put('/demandes/{demande}/approve', [DemandeController::class, 'approve'])->name('demandes.approve');
+    Route::put('/demandes/{demande}/reject', [DemandeController::class, 'reject'])->name('demandes.reject');
+    
+
+    ##### Fiches Techniques ####
+    Route::get('/fiches-techniques/collectivite', [FicheTechniqueController::class, 'collectivite'])->name('fiches-techniques.collectivite');
+    Route::get('/fiches-techniques/pedagogique', [FicheTechniqueController::class, 'pedagogique'])->name('fiches-techniques.pedagogique');
+    Route::get('/fiches-techniques/create', [FicheTechniqueController::class, 'create'])->name('fiches-techniques.create');
+    Route::post('/fiches-techniques', [FicheTechniqueController::class, 'store'])->name('fiches-techniques.store');
+    Route::get('/fiches-techniques/{fiche}', [FicheTechniqueController::class, 'show'])->name('fiches-techniques.show');
+    Route::get('/fiches-techniques/{fiche}/edit', [FicheTechniqueController::class, 'edit'])->name('fiches-techniques.edit');
+    Route::put('/fiches-techniques/{fiche}', [FicheTechniqueController::class, 'update'])->name('fiches-techniques.update');
+    Route::delete('/fiches-techniques/{fiche}', [FicheTechniqueController::class, 'destroy'])->name('fiches-techniques.destroy');
+    Route::get('/fiches-techniques/{fiche}/export', [FicheTechniqueController::class, 'export'])->name('fiches-techniques.export');
+
+    ##### Sortie Stock #####
+    Route::get('/sorties/{sortieStock}/approve', [SortieStockController::class, 'showApprove'])->name('sortie-stocks.show.approve');
+    Route::put('/sorties/{sortieStock}/approve', [SortieStockController::class, 'approve'])->name('sortie-stocks.approve');
+    Route::put('/sorties/{sortieStock}/reject', [SortieStockController::class, 'reject'])->name('sortie-stocks.reject');
+    Route::put('/sorties/{sortieStock}/livrer', [SortieStockController::class, 'livrer'])->name('sortie-stocks.livrer');
+    
+    ##### Exports #####
+    Route::get('fournisseurs/export', [FournisseurController::class, 'export'])->name('fournisseurs.export');
+
+    Route::get('bon-commandes/export', [BonCommandeController::class, 'export'])->name('bon-commandes.export');
+
+    Route::get('entree-stocks/export/create', [EntreeStockController::class, 'createExport'])->name('entree-stocks.export.create');
+    Route::get('entree-stocks/export', [EntreeStockController::class, 'export'])->name('entree-stocks.export');
+
+    Route::get('cardex/{article}', [CardexController::class, 'index'])->name('cardex.index');
+    
 });
 
 require __DIR__.'/auth.php';

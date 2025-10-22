@@ -3,6 +3,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\ShowBonReceptionResource;
 use App\Models\BonReception;
 use App\Models\BonCommande;
 use App\Models\LigneReception;
@@ -11,14 +12,13 @@ use App\Models\Article;
 use App\Models\User;
 use App\Models\Fournisseur; // Ajouter si nécessaire
 use App\Models\BonCommandeArticle; // AJOUTER CET IMPORT
-
+use App\Models\EntreeStock;
+use App\Models\LigneEntreeStock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use Barryvdh\DomPDF\Facade\Pdf;
-
-
+use Spatie\LaravelPdf\Facades\Pdf;
 
 class BonReceptionController extends Controller
 {
@@ -147,6 +147,8 @@ class BonReceptionController extends Controller
 
     public function show(BonReception $bonReception)
     {
+
+        dsd($bonReception);
         try {
             $bonReception->load([
                 'bonCommande',
@@ -416,12 +418,11 @@ class BonReceptionController extends Controller
  */
 public function showDetails(BonReception $bonReception)
 {
+    
     try {
         $bonReception->load([
-            'bonCommande.fournisseur',
             'fournisseur',
             'responsableReception',
-            'lignesReception.article.unite',
             'createdBy'
         ]);
 
@@ -474,7 +475,7 @@ public function showDetails(BonReception $bonReception)
         }
 
         return inertia('Achats/BonReceptions/ShowDetails', [
-            'bonReception' => $bonReception,
+            'bonReception' => ShowBonReceptionResource::make($bonReception),
             'totaux' => $totaux,
             'comparaison' => $comparaison,
         ]);
@@ -578,21 +579,21 @@ public function downloadPdf(BonReception $bonReception)
         $totaux = $this->calculerTotaux($bonReception);
 
         // Utiliser une vue simplifiée pour éviter les problèmes
-        $pdf = PDF::loadView('pdf.bon-reception-simple', [
-            'bonReception' => $bonReception,
-            'totaux' => $totaux
-        ]);
+        // $pdf = PDF::loadView('pdf.bon-reception', [
+        //     'bonReception' => $bonReception,
+        //     'totaux' => $totaux
+        // ]);
 
-        // Options du PDF avec gestion de mémoire
-        $pdf->setPaper('A4', 'portrait');
-        $pdf->setOptions([
-            'isHtml5ParserEnabled' => true,
-            'isRemoteEnabled' => false, // Désactiver le remote pour éviter les problèmes
-            'defaultFont' => 'dejavu sans',
-            'dpi' => 96,
-            'isPhpEnabled' => false,
-            'isJavascriptEnabled' => false,
-        ]);
+        // // Options du PDF avec gestion de mémoire
+        // $pdf->setPaper('A4', 'portrait');
+        // $pdf->setOptions([
+        //     'isHtml5ParserEnabled' => true,
+        //     'isRemoteEnabled' => false, // Désactiver le remote pour éviter les problèmes
+        //     'defaultFont' => 'dejavu sans',
+        //     'dpi' => 96,
+        //     'isPhpEnabled' => false,
+        //     'isJavascriptEnabled' => false,
+        // ]);
 
         $fileName = "bon-reception-{$bonReception->numero}.pdf";
 
@@ -601,7 +602,8 @@ public function downloadPdf(BonReception $bonReception)
             'total_lignes' => $bonReception->lignesReception->count()
         ]);
 
-        return $pdf->download($fileName);
+        return Pdf::view('pdf.bon-reception', compact('bonReception'))->name($fileName)
+            ->download();
 
     } catch (\Exception $e) {
         Log::error('Error generating PDF for bon reception: ' . $e->getMessage(), [
@@ -802,8 +804,8 @@ public function create(Request $request)
      */
     private function mettreAJourStatutCommande(BonCommande $bonCommande): void
     {
-        $estCompletementLivree = true;
-        $estPartiellementLivree = false;
+        $toutesLignesLivrees = true; // Assume all lines delivered initially
+        $auMoinsUneLigneRecue = false;
 
         foreach ($bonCommande->articles as $ligneCommande) {
             $quantiteRecue = LigneReception::whereHas('bonReception', function($query) use ($bonCommande) {
@@ -811,19 +813,19 @@ public function create(Request $request)
                 })
                 ->where('article_id', $ligneCommande->article_id)
                 ->sum('quantite_receptionnee');
-            
+
             if ($quantiteRecue < $ligneCommande->quantite_commandee) {
-                $estCompletementLivree = false;
+                $toutesLignesLivrees = false; // This line not fully delivered
             }
-            
+
             if ($quantiteRecue > 0) {
-                $estPartiellementLivree = true;
+                $auMoinsUneLigneRecue = true; // At least one line received
             }
         }
 
-        if ($estCompletementLivree) {
+        if ($toutesLignesLivrees) {
             $nouveauStatut = 'livre_completement';
-        } elseif ($estPartiellementLivree) {
+        } elseif ($auMoinsUneLigneRecue) {
             $nouveauStatut = 'livre_partiellement';
         } else {
             $nouveauStatut = 'attente_livraison';
@@ -958,7 +960,7 @@ public function create(Request $request)
 
             // CORRECTION : Générer le numéro correctement
             $numero = BonReception::genererNumero();
-            
+
             // Créer le bon de réception
             $bonReceptionData = [
                 'numero' => $numero, // Utiliser la variable générée
@@ -974,8 +976,14 @@ public function create(Request $request)
 
             Log::info('Création du bon réception avec données:', $bonReceptionData);
 
+            if ($typeReception === BonReception::TYPE_COMPLET && !$request->hasFile('fichier_facture')) {
+                // Vérifier si la réception est complète avant d'autoriser la facture
+                throw new \Exception("La facture ne peut être ajoutée que pour une réception complète");
+            }
+            
             $bonReception = BonReception::create($bonReceptionData);
 
+            
             if (!$bonReception) {
                 throw new \Exception("Échec de la création du bon de réception");
             }
@@ -985,11 +993,7 @@ public function create(Request $request)
                 $bonReception->uploadFichierBonlivraison($request->file('fichier_bonlivraison'));
             }
 
-            if ($request->hasFile('fichier_facture')) {
-                // Vérifier si la réception est complète avant d'autoriser la facture
-                if ($typeReception !== BonReception::TYPE_COMPLET) {
-                    throw new \Exception("La facture ne peut être ajoutée que pour une réception complète");
-                }
+            if ($typeReception === BonReception::TYPE_COMPLET && $request->hasFile('fichier_facture')) {
                 $bonReception->uploadFichierFacture($request->file('fichier_facture'));
             }
 
@@ -1028,6 +1032,49 @@ public function create(Request $request)
             // Mettre à jour le statut de la commande
             $this->mettreAJourStatutCommande($bonCommande);
 
+            if ($bonReception->statut == BonReception::STATUT_VALIDE) {
+                try {
+                    DB::transaction(function () use ($bonReception) {
+                        // Vérifier si une entrée de stock existe déjà
+                        $existingEntree = EntreeStock::where('bon_reception_id', $bonReception->id)->first();
+                        
+                        if ($existingEntree) {
+                            Log::info("Une entrée de stock existe déjà pour ce bon de réception: {$bonReception->id}");
+                            return;
+                        }
+
+                        // Créer l'entrée de stock
+                        $entreeStock = EntreeStock::create([
+                            'numero' => EntreeStock::genererNumero(),
+                            'bon_reception_id' => $bonReception->id,
+                            'fournisseur_id' => $bonReception->fournisseur_id,
+                            'date_entree' => $bonReception->date_reception,
+                            'statut' => 'attente_validation',
+                            'notes' => $bonReception->notes . "Créé automatiquement à partir du bon de réception " . $bonReception->numero_affichage,
+                            'created_by' => $bonReception->created_by,
+                        ]);
+
+                        // Créer les lignes d'entrée de stock à partir des lignes de réception
+                        foreach ($bonReception->lignesReception as $ligneReception) {
+                            LigneEntreeStock::create([
+                                'entree_stock_id' => $entreeStock->id,
+                                'article_id' => $ligneReception->article_id,
+                                'quantite' => $ligneReception->quantite_receptionnee,
+                                'prix_unitaire' => $ligneReception->prix_unitaire,
+                                'taux_tva' => $ligneReception->taux_tva,
+                                'montant_tva' => $ligneReception->montant_tva,
+                                'prix_total' => $ligneReception->prix_total,
+                            ]);
+                        }
+
+                        Log::info("Entrée de stock créée automatiquement pour le bon de réception: {$bonReception->id}");
+                    });
+
+                } catch (\Exception $e) {
+                    Log::error('Erreur création entrée stock automatique: ' . $e->getMessage());
+                }
+            }
+
             DB::commit();
 
             Log::info('=== BON RÉCEPTION CRÉÉ AVEC SUCCÈS ===', [
@@ -1059,42 +1106,23 @@ public function create(Request $request)
      */
     private function determinerTypeReception(BonCommande $bonCommande, array $lignesReception): string
     {
-        $tousLesArticlesComplets = true;
-        $auMoinsUnArticleRecu = false;
-
         foreach ($bonCommande->articles as $ligneCommande) {
-            // Quantité déjà reçue avant cette réception
-            $quantiteDejaRecue = LigneReception::whereHas('bonReception', function($query) use ($bonCommande) {
+            $quantityCommanded = $ligneCommande->quantite_commandee;
+            $previousReception = LigneReception::whereHas('bonReception', function($query) use ($bonCommande) {
                     $query->where('bon_commande_id', $bonCommande->id);
                 })
                 ->where('article_id', $ligneCommande->article_id)
                 ->sum('quantite_receptionnee');
-            
-            // Ajouter les quantités de cette réception
-            $ligneReception = collect($lignesReception)->firstWhere('article_id', $ligneCommande->article_id);
-            $quantiteCetteReception = $ligneReception ? floatval($ligneReception['quantite_receptionnee']) : 0;
-            
-            $quantiteTotaleRecue = $quantiteDejaRecue + $quantiteCetteReception;
+            $currentReception = collect($lignesReception)->firstWhere('article_id', $ligneCommande->article_id)['quantite_receptionnee'] ?? 0;
 
-            // Vérifier si cet article est complètement reçu
-            if ($quantiteTotaleRecue < $ligneCommande->quantite_commandee) {
-                $tousLesArticlesComplets = false;
-            }
-
-            // Vérifier si au moins un article a été reçu dans cette réception
-            if ($quantiteCetteReception > 0) {
-                $auMoinsUnArticleRecu = true;
+            $isPartialReception = floatval($quantityCommanded) > (floatval($previousReception) + floatval($currentReception));
+            
+            if ($isPartialReception) {
+                return BonReception::TYPE_PARTIEL;
             }
         }
 
-        // Si aucun article n'a été reçu dans cette réception, considérer comme partiel
-        if (!$auMoinsUnArticleRecu) {
-            return BonReception::TYPE_PARTIEL;
-        }
-
-        return $tousLesArticlesComplets ? 
-            BonReception::TYPE_COMPLET : 
-            BonReception::TYPE_PARTIEL;
+        return BonReception::TYPE_COMPLET;
     }
 
 }

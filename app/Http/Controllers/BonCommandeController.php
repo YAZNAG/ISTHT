@@ -2,6 +2,8 @@
 // app/Http/Controllers/BonCommandeController.php
 namespace App\Http\Controllers;
 
+use App\Http\Resources\ListBonCommandesExport;
+use App\Http\Resources\ShowBonCommandeResource;
 use App\Models\BonCommande;
 use App\Models\Fournisseur;
 use App\Models\CategoriePrincipale;
@@ -10,13 +12,16 @@ use App\Models\Article;
 use App\Models\HistoriqueStatutBc;
 use App\Models\BonCommandeArticle; 
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
-use PDF;
+use Spatie\LaravelPdf\Facades\Pdf;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 
 
-use Illuminate\Support\Facades\Log; 
+use Illuminate\Support\Facades\Log;
+use Spatie\LaravelPdf\Facades\Pdf as FacadesPdf;
+
 class BonCommandeController extends Controller
 {
     // Ajouter cette propriété pour les taux de TVA
@@ -46,7 +51,7 @@ class BonCommandeController extends Controller
     }
 
     if ($request->has('date_limite') && $request->date_limite) {
-        $query->where('date_limite_reception', '<=', $request->date_limite);
+        $query->where('date_limite_reception', '>=', $request->date_limite);
     }
 
     if ($request->has('reference') && $request->reference) {
@@ -409,13 +414,10 @@ public function show(BonCommande $bonCommande)
         'categoriePrincipale', 
         'naturePrestation', 
         'fournisseur', 
-        'articles.article.categoriePrincipale',
-        'articles.article.naturePrestation',
-        'articles.article.categorie',
-        'articles.article.images',
-        'historiqueStatuts.user'
+        'articles.article',
     ]);
 
+    // return response()->json(ShowBonCommandeResource::make($bonCommande));
     // CORRECTION : Logger pour débogage
     Log::info('Affichage du bon de commande', [
         'bon_commande_id' => $bonCommande->id,
@@ -432,7 +434,7 @@ public function show(BonCommande $bonCommande)
     ]);
 
     return Inertia::render('Achats/BonCommandes/Show', [
-        'bonCommande' => $bonCommande,
+        'bonCommande' => ShowBonCommandeResource::make($bonCommande),
         'fournisseurs' => Fournisseur::where('est_actif', true)->get(),
     ]);
 }
@@ -571,23 +573,24 @@ private function notifyAnnulation(BonCommande $bonCommande, string $raison)
 }
 
 
-public function downloadPdf(BonCommande $bon_commande)
-{
-    // Vérifier que le statut n'est pas "cree" ou "annule"
-    if ($bon_commande->statut === 'cree' || $bon_commande->statut === 'annule') {
-        abort(403, 'PDF non disponible pour ce statut');
-    }
+// public function downloadPdf(BonCommande $bon_commande)
+// {
+//     dd($bon_commande);
+//     // Vérifier que le statut n'est pas "cree" ou "annule"
+//     if ($bon_commande->statut === 'cree' || $bon_commande->statut === 'annule') {
+//         abort(403, 'PDF non disponible pour ce statut');
+//     }
 
-    $data = [
-        'bonCommande' => $bon_commande,
-        'articles' => $bon_commande->articles,
-        'fournisseur' => $bon_commande->fournisseur,
-    ];
+//     $data = [
+//         'bonCommande' => $bon_commande,
+//         'articles' => $bon_commande->articles,
+//         'fournisseur' => $bon_commande->fournisseur,
+//     ];
 
-    $pdf = PDF::loadView('bon-commandes.pdf', $data);
+//     $pdf = PDF::loadView('bon-commandes.pdf', $data);
     
-    return $pdf->download("bon-commande-{$bon_commande->reference}.pdf");
-}
+//     return $pdf->download("bon-commande-{$bon_commande->reference}.pdf");
+// }
 /**
  * Méthode spécifique pour annuler sans passer par updateStatut
  * (Optionnel - pour une annulation directe)
@@ -744,12 +747,43 @@ public function updateFournisseurLogo(Request $request, Fournisseur $fournisseur
             'fournisseur' => $bonCommande->fournisseur,
         ];
 
-        $pdf = PDF::loadView('bon-commandes.pdf', $data);
         
         $cleanReference = preg_replace('/[\/\\\\]/', '-', $bonCommande->reference);
         $fileName = "bon-commande-{$cleanReference}.pdf";
         
-        return $pdf->download($fileName);
+        return FacadesPdf::view('pdf.bon-commande', $data)->download($fileName);
+    }
+
+
+    function export(Request $request) 
+    {
+        
+        $request->validate([
+            'start_date' => 'required|date',
+            'end_date' => 'nullable|date',
+        ]);
+
+        $startDate = Carbon::parse($request->start_date)->startOfDay();
+
+        $query = BonCommande::with(['categoriePrincipale', 'naturePrestation', 'fournisseur'])->orderBy('created_at', 'desc');
+
+        $endDate = $request->end_date ? Carbon::parse($request->end_date)->endOfDay() : null;
+        
+        if ($request->end_date) {
+            $data = $query->whereBetween('created_at', [$startDate, $endDate])->get();
+        } else {
+            $data = $query->whereDate('created_at', '>=', $startDate)->get();
+        }
+
+        $data = ListBonCommandesExport::collection($data)->toArray($request);
+        
+        return Pdf::view('pdf.list-bon-commandes', [
+            'bonCommandes' => $data,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+        ])->format('a4')
+            ->margins(10,0,10,0)
+            ->download('list-bon-commandes.pdf');
     }
  
 }

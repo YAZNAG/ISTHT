@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\FournisseursExport;
+use App\Http\Resources\ShowFournisseurResource;
 use App\Models\Fournisseur;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Facades\Excel;
+use Spatie\LaravelPdf\Facades\Pdf;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FournisseurController extends Controller
@@ -125,20 +129,13 @@ class FournisseurController extends Controller
      */
     public function show(Fournisseur $fournisseur)
     {
-        try {
-            $fournisseur->load(['bonCommandes' => function ($query) {
-                $query->orderBy('created_at', 'desc')->limit(10);
-            }])->loadCount('bonCommandes');
+        $fournisseur->load(['bonCommandes' => function ($query) {
+            $query->orderBy('created_at', 'desc')->limit(10);
+        }])->loadCount('bonCommandes');
 
-            return inertia('Achats/Fournisseurs/Show', [
-                'fournisseur' => $fournisseur
-            ]);
-
-        } catch (\Exception $e) {
-            return redirect()->back()->withErrors([
-                'error' => 'Erreur lors du chargement: ' . $e->getMessage()
-            ]);
-        }
+        return inertia('Achats/Fournisseurs/Show', [
+            'fournisseur' => ShowFournisseurResource::make($fournisseur)
+        ]);
     }
 
     /**
@@ -235,104 +232,91 @@ class FournisseurController extends Controller
     /**
      * Toggle the status of the specified resource.
      */
-    public function toggleStatut(Fournisseur $fournisseur): JsonResponse
+    public function toggleStatut(Fournisseur $fournisseur)
     {
-        try {
-            $fournisseur->update([
-                'est_actif' => !$fournisseur->est_actif
-            ]);
+        $fournisseur->update([
+            'est_actif' => !$fournisseur->est_actif
+        ]);
 
-            return response()->json([
-                'message' => $fournisseur->est_actif 
-                    ? 'Fournisseur activé avec succès' 
-                    : 'Fournisseur désactivé avec succès',
-                'fournisseur' => $fournisseur->fresh()
-            ]);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'error' => 'Erreur lors du changement de statut',
-                'message' => $e->getMessage()
-            ], 500);
-        }
+        return redirect()->back();
     }
 
     /**
      * Export fournisseurs to CSV/Excel
      */
-    public function export(Request $request): StreamedResponse
-    {
-        try {
-            $query = Fournisseur::withCount('bonCommandes');
+    // public function export(Request $request): StreamedResponse
+    // {
+    //     try {
+    //         $query = Fournisseur::withCount('bonCommandes');
 
-            // Appliquer les mêmes filtres que pour l'index
-            if ($request->has('est_actif') && $request->est_actif !== '') {
-                $query->where('est_actif', $request->boolean('est_actif'));
-            }
+    //         // Appliquer les mêmes filtres que pour l'index
+    //         if ($request->has('est_actif') && $request->est_actif !== '') {
+    //             $query->where('est_actif', $request->boolean('est_actif'));
+    //         }
 
-            if ($request->filled('ville')) {
-                $query->where('ville', 'like', '%' . $request->ville . '%');
-            }
+    //         if ($request->filled('ville')) {
+    //             $query->where('ville', 'like', '%' . $request->ville . '%');
+    //         }
 
-            if ($request->filled('search')) {
-                $search = $request->search;
-                $query->where(function ($q) use ($search) {
-                    $q->where('nom', 'like', '%' . $search . '%')
-                      ->orWhere('raison_sociale', 'like', '%' . $search . '%')
-                      ->orWhere('contact', 'like', '%' . $search . '%')
-                      ->orWhere('ville', 'like', '%' . $search . '%');
-                });
-            }
+    //         if ($request->filled('search')) {
+    //             $search = $request->search;
+    //             $query->where(function ($q) use ($search) {
+    //                 $q->where('nom', 'like', '%' . $search . '%')
+    //                   ->orWhere('raison_sociale', 'like', '%' . $search . '%')
+    //                   ->orWhere('contact', 'like', '%' . $search . '%')
+    //                   ->orWhere('ville', 'like', '%' . $search . '%');
+    //             });
+    //         }
 
-            $fournisseurs = $query->get();
+    //         $fournisseurs = $query->get();
 
-            $fileName = 'fournisseurs_' . now()->format('Y-m-d_H-i-s') . '.csv';
+    //         $fileName = 'fournisseurs_' . now()->format('Y-m-d_H-i-s') . '.csv';
 
-            return response()->streamDownload(function () use ($fournisseurs) {
-                $handle = fopen('php://output', 'w');
+    //         return response()->streamDownload(function () use ($fournisseurs) {
+    //             $handle = fopen('php://output', 'w');
                 
-                // En-têtes
-                fputcsv($handle, [
-                    'Nom',
-                    'Raison Sociale',
-                    'Contact',
-                    'Téléphone',
-                    'Email',
-                    'Adresse',
-                    'Ville',
-                    'ICE',
-                    'Bons de Commande',
-                    'Statut',
-                    'Date Création'
-                ]);
+    //             // En-têtes
+    //             fputcsv($handle, [
+    //                 'Nom',
+    //                 'Raison Sociale',
+    //                 'Contact',
+    //                 'Téléphone',
+    //                 'Email',
+    //                 'Adresse',
+    //                 'Ville',
+    //                 'ICE',
+    //                 'Bons de Commande',
+    //                 'Statut',
+    //                 'Date Création'
+    //             ]);
 
-                // Données
-                foreach ($fournisseurs as $fournisseur) {
-                    fputcsv($handle, [
-                        $fournisseur->nom,
-                        $fournisseur->raison_sociale,
-                        $fournisseur->contact,
-                        $fournisseur->telephone,
-                        $fournisseur->email,
-                        $fournisseur->adresse,
-                        $fournisseur->ville,
-                        $fournisseur->ice,
-                        $fournisseur->bon_commandes_count,
-                        $fournisseur->est_actif ? 'Actif' : 'Inactif',
-                        $fournisseur->created_at->format('d/m/Y H:i')
-                    ]);
-                }
+    //             // Données
+    //             foreach ($fournisseurs as $fournisseur) {
+    //                 fputcsv($handle, [
+    //                     $fournisseur->nom,
+    //                     $fournisseur->raison_sociale,
+    //                     $fournisseur->contact,
+    //                     $fournisseur->telephone,
+    //                     $fournisseur->email,
+    //                     $fournisseur->adresse,
+    //                     $fournisseur->ville,
+    //                     $fournisseur->ice,
+    //                     $fournisseur->bon_commandes_count,
+    //                     $fournisseur->est_actif ? 'Actif' : 'Inactif',
+    //                     $fournisseur->created_at->format('d/m/Y H:i')
+    //                 ]);
+    //             }
 
-                fclose($handle);
-            }, $fileName);
+    //             fclose($handle);
+    //         }, $fileName);
 
-        } catch (\Exception $e) {
-            // Fallback pour les erreurs d'export
-            return response()->streamDownload(function () use ($e) {
-                echo "Erreur lors de l'export: " . $e->getMessage();
-            }, 'erreur_export.txt');
-        }
-    }
+    //     } catch (\Exception $e) {
+    //         // Fallback pour les erreurs d'export
+    //         return response()->streamDownload(function () use ($e) {
+    //             echo "Erreur lors de l'export: " . $e->getMessage();
+    //         }, 'erreur_export.txt');
+    //     }
+    // }
 
     /**
      * Get fournisseur statistics
@@ -356,5 +340,16 @@ class FournisseurController extends Controller
                 'message' => $e->getMessage()
             ], 500);
         }
+    }
+
+
+    public function export() 
+    {
+        $fournisseurs = Fournisseur::all();
+        return Pdf::view('pdf.list-fournisseur', [
+            'fournisseurs' => $fournisseurs
+        ])
+            ->format('a4')
+            ->margins(10,0,10,0)->download('fournisseurs.pdf');
     }
 }
